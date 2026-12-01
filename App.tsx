@@ -202,6 +202,8 @@ nav a{font-size:12px;font-weight:800}
 /* ===== WhatsApp ===== */
 .wa-btn{background:linear-gradient(180deg,#2EE070,#1FB955);border-bottom:4px solid #14893F;gap:8px}.wa-btn svg,.fab.wa svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .fab.wa{bottom:164px;width:56px;padding:0;justify-content:center;background:#25D366;animation:none;box-shadow:0 8px 20px rgba(20,137,63,.5);text-decoration:none}
+.scrim{z-index:40}.urg.bad{outline:3px solid #D6293E;border-radius:18px;padding:6px}
+.call-btn{background:linear-gradient(180deg,#2A66A0,#0B2739);border-bottom:4px solid #061723;gap:8px}.call-btn svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .danger{color:#C21F33!important;border-color:#D6293E!important;background:color-mix(in srgb,#D6293E 9%,var(--card))!important}
 @media(prefers-color-scheme:dark){.danger{color:#FF8A97!important}}
 .warn{background:#FFF1D6;color:#5C3D00;border-radius:14px;padding:12px;font-size:14px;line-height:1.5}
@@ -336,19 +338,31 @@ const URG = [
   { k: 'medio', t: 'Medio urgente', d: 'Lo necesito pronto', min: 5, c: '#E08A00' },
   { k: 'muy', t: 'Muy urgente', d: 'Lo necesito ahora', min: 1, c: '#D6293E' },
 ]
+const TEL = '+51966163513'
+const PHI = <svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" /></svg>
 function Agent({ user, close }: { user: User; close: () => void }) {
-  const [u, setU] = useState(''); const [tema, setTema] = useState(''); const [nota, setNota] = useState(''); const [tk, setTk] = useState(0)
+  const [u, setU] = useState(''); const [tema, setTema] = useState(''); const [nota, setNota] = useState(''); const [tk, setTk] = useState(0); const [tried, setTried] = useState(false)
   const cur = URG.find(x => x.k === u)
-  const send = () => { setTk(1000 + Math.floor(Math.random() * 9000)); log(user, 'agent_request', 'agente', { urgencia: u, tema, con_nota: nota.trim().length > 0 }) }
+  const body = (n?: number) => `Hola, soy ${user.name}. Necesito ayuda (${cur?.t.toLowerCase()})${tema ? ' sobre: ' + tema.toLowerCase() : ''}.${nota.trim() ? ' ' + nota.trim() : ''}${n ? ' Ticket #' + n : ''} (Prototipo académico)`
+  const waMsg = u ? body(tk || undefined) : 'Hola, necesito ayuda con mi recibo (prototipo académico).'
+  const send = () => {
+    if (!u) { setTried(true); document.getElementById('urg')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return }
+    const n = 1000 + Math.floor(Math.random() * 9000); setTk(n)
+    log(user, 'agent_request', 'agente', { urgencia: u, tema, con_nota: nota.trim().length > 0 })
+    window.location.href = `sms:${TEL}?&body=${encodeURIComponent(body(n))}`
+  }
+  const call = <a className="btn call-btn" href={`tel:${TEL}`} onClick={() => log(user, 'agent_call', 'agente', { urgencia: u })}>{PHI}Llamar ahora</a>
+  const chat = <a className="btn wa-btn" href={wa(waMsg)} target="_blank" rel="noopener noreferrer" onClick={() => log(user, 'agent_whatsapp', 'agente', { urgencia: u })}>{WAI}Prefiero chatear por WhatsApp</a>
   return (<div className="scrim" onClick={close}><div className="sheet" role="dialog" aria-modal aria-label="Hablar con un agente" onClick={e => e.stopPropagation()}>
-    {tk ? <><h2>✅ Solicitud enviada</h2><p className="quote">Ticket #{tk} · Urgencia: <b>{cur?.t}</b><br />Un agente te atenderá en aproximadamente <b>{cur?.min} {cur?.min === 1 ? 'minuto' : 'minutos'}</b>.</p>
-      <p className="mute">Simulación del prototipo: no se contacta a ningún agente real.</p><a className="btn wa-btn" href={wa(`Hola, mi ticket #${tk} es ${cur?.t.toLowerCase()}. Necesito ayuda con mi recibo (prototipo académico).`)} target="_blank" rel="noopener noreferrer" onClick={() => log(user, 'agent_whatsapp', 'agente', { urgencia: u })}>{WAI}Continuar por WhatsApp</a><button className="btn ghost" onClick={close}>Listo</button></>
+    {tk ? <><h2>✅ Solicitud lista</h2><p className="quote">Ticket #{tk} · Urgencia: <b>{cur?.t}</b><br />Se abrió tu app de mensajes con tu solicitud. <b>Presiona «Enviar»</b> para que le llegue al agente.</p>
+      <p className="mute">Si no se abrió, usa los botones de abajo.</p>{call}{chat}<button className="btn ghost" onClick={close}>Listo</button></>
     : <><h2>Hablar con un agente</h2><p className="mute">¿Qué tan urgente es?</p>
-      <div className="urg">{URG.map(x => <button key={x.k} aria-pressed={u === x.k} className={'urgb' + (u === x.k ? ' on' : '')} style={{ '--c': x.c } as React.CSSProperties} onClick={() => { setU(x.k); log(user, 'agent_urgency', 'agente', { urgencia: x.k }) }}><i /><span><b>{x.t}</b><small>{x.d}</small></span></button>)}</div>
+      <div id="urg" className={'urg' + (tried && !u ? ' bad' : '')}>{URG.map(x => <button key={x.k} aria-pressed={u === x.k} className={'urgb' + (u === x.k ? ' on' : '')} style={{ '--c': x.c } as React.CSSProperties} onClick={() => { setU(x.k); log(user, 'agent_urgency', 'agente', { urgencia: x.k }) }}><i /><span><b>{x.t}</b><small>{x.d}</small></span></button>)}</div>
+      {tried && !u && <p className="err" role="alert">Elige qué tan urgente es para continuar.</p>}
       <p className="mute">¿Sobre qué es? (opcional)</p>
       <div className="chips">{['Mi recibo', 'Un cobro', 'Pagos', 'Mi servicio', 'Otro'].map(t => <button key={t} className={'chip' + (tema === t ? ' on' : '')} onClick={() => setTema(t)}>{t}</button>)}</div>
-      <input value={nota} maxLength={200} onChange={e => setNota(e.target.value)} placeholder="Cuéntanos brevemente (opcional)" />
-      <button className="btn" disabled={!u} onClick={send}>Solicitar agente</button><a className="btn wa-btn" href={wa(`Hola, necesito ayuda${u ? ' (' + cur?.t.toLowerCase() + ')' : ''}${tema ? ' sobre: ' + tema.toLowerCase() : ''}. Prototipo académico.`)} target="_blank" rel="noopener noreferrer" onClick={() => log(user, 'agent_whatsapp', 'agente', { urgencia: u })}>{WAI}Escribir por WhatsApp</a><button className="btn ghost" onClick={close}>Cancelar</button></>}
+      <input value={nota} maxLength={200} onChange={e => setNota(e.target.value)} placeholder="Cuéntanos tu problema (opcional)" />
+      <button className="btn" onClick={send}>Solicitar agente (enviar mensaje)</button>{call}{chat}<button className="btn ghost" onClick={close}>Cancelar</button></>}
   </div></div>)
 }
 
